@@ -2,6 +2,35 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [0.2.1](https://github.com/sravioli/memo.wz/compare/fdeb4057f328daae97b9a9a729c9faf9ec52bbc1..0.2.1) - 2026-11-30
+#### Bug Fixes
+- (**key**) quote every argument in cache keys - ([63b46ac](https://github.com/sravioli/memo.wz/commit/63b46acf2548bac1eca05a7eb5389a4871986866)) - sravioli
+- (**state**) give each path its own slot, remove async option - ([e0f3c78](https://github.com/sravioli/memo.wz/commit/e0f3c78260782553da6a99da5ec7569b02ba267f)) - sravioli
+- (**state**) write atomically by default - ([c3a2094](https://github.com/sravioli/memo.wz/commit/c3a20943a7d23124e86ade5409297455ebc7774b)) - sravioli
+#### Documentation
+- (**contributing**) document the signed-commit requirement - ([ac001c6](https://github.com/sravioli/memo.wz/commit/ac001c6a4c0e2cdcb681a33f9c2fa5b7183e68b5)) - sravioli
+- (**contributing**) unify guides and templates - ([fdeb405](https://github.com/sravioli/memo.wz/commit/fdeb4057f328daae97b9a9a729c9faf9ec52bbc1)) - sravioli
+- (**readme**) unify badge style and add release badge - ([a3fc4c2](https://github.com/sravioli/memo.wz/commit/a3fc4c22acfaf691f66db54f4dcf1a0ce427c6a4)) - sravioli
+- (**readme**) align checks section - ([4649799](https://github.com/sravioli/memo.wz/commit/4649799fb33c90af5e9df938eac210d32083cd59)) - sravioli
+- add minit.lua for reproducing bugs - ([1548d6c](https://github.com/sravioli/memo.wz/commit/1548d6cd1acecb2a47b06c6f59d2f36ce9474203)) - sravioli
+- document working-tree local checkout setup - ([5918ae5](https://github.com/sravioli/memo.wz/commit/5918ae59060be54423ce78d320943178b4e78e9a)) - sravioli
+#### Continuous Integration
+- install selene from its release binary - ([2ca59aa](https://github.com/sravioli/memo.wz/commit/2ca59aa476dbfd9a2a86db676938356e8927b8fe)) - sravioli
+- pass the release tag to the shell through env - ([2d26f3c](https://github.com/sravioli/memo.wz/commit/2d26f3c7e216b8af3d2dceb0dead2ba9710d7d83)) - sravioli
+- release from the pushed tag - ([b7a6b14](https://github.com/sravioli/memo.wz/commit/b7a6b14bc341aaa2e3a7ca4ade7bdfb9415966ec)) - sravioli
+- count only the plugin's own files in coverage - ([46f9ba9](https://github.com/sravioli/memo.wz/commit/46f9ba96c88b22c1f43394a969fc8bf516a8a30f)) - sravioli
+- bump cocogitto/cocogitto-action from 3.11 to 4 in the actions group across 1 directory (#5) - ([0aba7fc](https://github.com/sravioli/memo.wz/commit/0aba7fc27e7cd5d4e6af48859cda630416050944)) - [@sravioli](https://github.com/sravioli)
+- adapt workflows to cocogitto-action v4 - ([73f6eed](https://github.com/sravioli/memo.wz/commit/73f6eedf1f14bd73018d3d22a2b51ee69fc74457)) - sravioli
+- build the API reference from a majority of three LuaLS runs - ([01af0c8](https://github.com/sravioli/memo.wz/commit/01af0c8b83443f2ee356b5b3af0873b56be61874)) - sravioli
+- bump cocogitto/cocogitto-action - ([47cbbd5](https://github.com/sravioli/memo.wz/commit/47cbbd5c62a9d9f58ff2da21b014986ba0f4ad30)) - dependabot[bot]
+- update the actions to the versions Dependabot proposed - ([8eaf610](https://github.com/sravioli/memo.wz/commit/8eaf610dacd799300b8eefac0dfb91a6420ccca8)) - sravioli
+- pin StyLua to 2.6.0 - ([f2ef78f](https://github.com/sravioli/memo.wz/commit/f2ef78f7cb3a2aa930f346c28cc8f905b7d0fcd0)) - sravioli
+- fix the flaky API check and the EditorConfig rate limit - ([4693866](https://github.com/sravioli/memo.wz/commit/46938667f073ab42e63e393fcff3f7f3a5f0c285)) - sravioli
+#### Refactoring
+- (**state**) write atomically through warp.filesystem.write_file - ([4c62d11](https://github.com/sravioli/memo.wz/commit/4c62d1178c860f7047c1f32a48420dad7b7f34f6)) - sravioli
+
+- - -
+
 ## [0.2.0](https://github.com/sravioli/memo.wz/compare/0ac7388d8b32efc2172f7ba369416872391cfbc0..0.2.0) - 2026-11-15
 #### Features
 - (**cache**) add entry ttl and read-through fetch - ([7ba529a](https://github.com/sravioli/memo.wz/commit/7ba529a076cbc832f2d083fb349a09538d9f3918)) - sravioli
