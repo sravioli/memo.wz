@@ -721,7 +721,7 @@ describe("memo.cache", function()
   -- ─────────────────────────────────────────────────────────────────────
 
   describe("clear with prefix + older_than", function()
-    it("applies prefix and older_than as independent sequential passes", function()
+    it("deletes only old keys under the prefix", function()
       local clock = 1000
       cache.configure {
         ttl = { default = 60 },
@@ -729,29 +729,42 @@ describe("memo.cache", function()
           return clock
         end,
       }
-      cache.set("ns:old", "x")
-      clock = 1050
-      cache.set("ns:new", "y")
-      cache.set("other:old_ish", "z") -- created at 1050
-      clock = 1000 -- reset so "other:old_ish" appears old (created at 1050)
-      -- Reset and build a cleaner scenario with one genuinely old key.
-      cache.clear()
-      clock = 1000
       cache.set("ns:a", 1)
       cache.set("other:b", 2)
       clock = 1050
-      cache.set("other:c", 3) -- recent
+      cache.set("ns:c", 3) -- recent
 
-      -- prefix pass removes ALL "ns:" keys (regardless of age).
-      -- older_than pass then removes entries older than 30s from what's left.
       cache.clear { prefix = "ns:", older_than = 30 }
 
-      -- ns:a removed by prefix pass.
+      -- ns:a is old and under the prefix.
       assert.is_nil(cache.get "ns:a")
-      -- other:b (created at 1000, 50s ago) removed by older_than pass.
-      assert.is_nil(cache.get "other:b")
-      -- other:c (created at 1050, 0s ago) survives.
-      assert.are.equal(3, cache.get "other:c")
+      -- other:b is old but outside the prefix.
+      assert.are.equal(2, cache.get "other:b")
+      -- ns:c is under the prefix but recent.
+      assert.are.equal(3, cache.get "ns:c")
+    end)
+
+    it("namespace clear keeps older_than", function()
+      local clock = 1000
+      cache.configure {
+        ttl = { default = 600 },
+        clock = function()
+          return clock
+        end,
+      }
+      local ns = cache.namespace "n"
+      ns.set("old", 1)
+      clock = 1100
+      ns.set("new", 2)
+      ns.clear { older_than = 50 }
+      assert.is_nil(ns.get "old")
+      assert.are.equal(2, ns.get "new")
+    end)
+
+    it("older_than deletes nothing while TTL is disabled", function()
+      cache.set("ns:a", 1)
+      cache.clear { prefix = "ns:", older_than = 0 }
+      assert.are.equal(1, cache.get "ns:a")
     end)
   end)
 
@@ -992,6 +1005,101 @@ describe("memo.cache", function()
       -- Returns the raw table (legacy path), not .value.
       assert.are.equal("table", type(result))
       assert.are.equal("val", result.value)
+    end)
+  end)
+
+  -- ─────────────────────────────────────────────────────────────────────
+  -- Regressions (audit 2026-12-12)
+  -- ─────────────────────────────────────────────────────────────────────
+
+  describe("regressions", function()
+    local clock
+    before_each(function()
+      clock = 1000
+      cache.configure {
+        clock = function()
+          return clock
+        end,
+      }
+    end)
+
+    it("set(key, nil) deletes under TTL", function()
+      cache.configure { ttl = { default = 60 } }
+      cache.set("a", 1)
+      cache.set("a", nil)
+      cache.set("z", nil)
+      assert.is_false(cache.has "a")
+      assert.is_false(cache.has "z")
+      assert.are.same({}, cache.keys())
+    end)
+
+    it("compute does not cache nil under TTL", function()
+      cache.configure { ttl = { default = 60 } }
+      local calls = 0
+      local fn = function()
+        calls = calls + 1
+      end
+      cache.compute("n", fn)
+      cache.compute("n", fn)
+      assert.are.equal(2, calls)
+    end)
+
+    it("overwriting a key at capacity evicts nothing", function()
+      local names = { "a", "b", "c" }
+      cache.configure { max_entries = #names }
+      for i, k in ipairs(names) do
+        cache.set(k, i)
+      end
+      for _, k in ipairs(names) do
+        cache.set(k, k, { force = true })
+      end
+      for _, k in ipairs(names) do
+        assert.are.equal(k, cache.get(k))
+      end
+    end)
+
+    it("set(key, nil) at capacity evicts nothing else", function()
+      local names = { "a", "b", "c" }
+      cache.configure { max_entries = #names }
+      for i, k in ipairs(names) do
+        cache.set(k, i)
+      end
+      for _, k in ipairs(names) do
+        cache.set(k, nil)
+        cache.set(k, k)
+      end
+      for _, k in ipairs(names) do
+        assert.are.equal(k, cache.get(k))
+      end
+    end)
+
+    it("touch restarts the entry's own TTL", function()
+      cache.configure { ttl = { default = 3600 } }
+      cache.fetch("k", function()
+        return 1
+      end, { ttl = 5 })
+      clock = 1004
+      cache.touch "k"
+      clock = 1008
+      assert.is_true(cache.has "k")
+      clock = 1010
+      assert.is_false(cache.has "k")
+    end)
+
+    it("touch works for per-entry TTLs while TTL is disabled", function()
+      cache.set("k", 1, { ttl = 5 })
+      clock = 1004
+      cache.touch "k"
+      clock = 1008
+      assert.is_true(cache.has "k")
+    end)
+
+    it("compute errors keep their original message", function()
+      local ok, err = pcall(cache.compute, "e", function()
+        error("boom", 0)
+      end)
+      assert.is_false(ok)
+      assert.are.equal("boom", err)
     end)
   end)
 end)

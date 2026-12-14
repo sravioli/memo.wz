@@ -107,16 +107,64 @@ local function SLOT()
   return wt.GLOBAL[SLOT_KEY]
 end
 
+-- GLOBAL keeps a key set to nil as a null, so deleted keys pile up and every
+-- scan walks them. Count deletions and rebuild the slot once nulls dominate.
+local deleted = 0
+
+---Delete `key` from the slot and count it for `compact`.
+---@param slot table
+---@param key  string
+local function forget(slot, key)
+  slot[key] = nil
+  deleted = deleted + 1
+end
+
+local plain
+
+---Rebuild the slot without nulls when they outnumber live entries.
+local function compact()
+  if deleted < 32 then
+    return
+  end
+  deleted = 0
+  local slot = SLOT()
+  local live, total = {}, 0
+  for k in pairs(slot) do
+    total = total + 1
+    local v = slot[k]
+    if v ~= nil then
+      live[k] = plain(v)
+    end
+  end
+  local n = 0
+  for _ in pairs(live) do
+    n = n + 1
+  end
+  if total - n > n then
+    wt.GLOBAL[SLOT_KEY] = live
+  end
+end
+
 -- ───────────────────────────────────────────────────────────────────────────
 -- Internal helpers
 -- ───────────────────────────────────────────────────────────────────────────
 
----Whether `v` is a table or a `wezterm.GLOBAL` table proxy (userdata).
----@param v any
----@return boolean
-local function is_tbl(v)
-  local t = type(v)
-  return t == "table" or t == "userdata"
+local function get_field(t, k)
+  return t[k]
+end
+
+---`entry.expires_at`, or nil. A list stored in GLOBAL is an array proxy that
+---raises when indexed with a string, so guard that case.
+---@param entry any
+---@return number|nil
+local function expires_at(entry)
+  local t = type(entry)
+  if t == "table" then
+    return entry.expires_at
+  elseif t == "userdata" then
+    local ok, v = pcall(get_field, entry, "expires_at")
+    return ok and v or nil
+  end
 end
 
 ---@return boolean
@@ -147,7 +195,7 @@ end
 ---@param entry any
 ---@return boolean
 local function is_wrapper(entry)
-  if not is_tbl(entry) or entry.expires_at == nil then
+  if expires_at(entry) == nil then
     return false
   end
   return ttl_enabled() or entry.__memo_ttl == true
@@ -191,8 +239,9 @@ local function raw_get(key)
   -- TTL-wrapped entry: { value = ..., expires_at = ... }
   if is_wrapper(entry) then
     if is_expired(entry) then
-      slot[key] = nil
+      forget(slot, key)
       bump "evictions"
+      compact()
       return nil, false
     end
     return entry.value, true
@@ -211,7 +260,8 @@ local function raw_set(key, value, opts)
   local ttl = effective_ttl(opts)
   if ttl then
     local now = _cfg.clock()
-    slot[key] = { value = value, expires_at = now + ttl, created_at = now, __memo_ttl = true }
+    slot[key] =
+      { value = value, expires_at = now + ttl, created_at = now, ttl = ttl, __memo_ttl = true }
   else
     slot[key] = value
   end
@@ -231,11 +281,13 @@ local function entry_count()
   return count
 end
 
----Evict entries if max_entries is set and exceeded.
+---Make room for `key` if max_entries is set and would be exceeded.
 ---Prefers expired entries when TTL is enabled; otherwise picks an arbitrary
----victim ("expire-first" policy).
-local function maybe_evict()
-  if not _cfg.max_entries then
+---victim ("expire-first" policy). Overwriting an existing key adds no
+---entry, so it evicts nothing.
+---@param key string
+local function maybe_evict(key)
+  if not _cfg.max_entries or SLOT()[key] ~= nil then
     return
   end
   while entry_count() >= _cfg.max_entries do
@@ -260,9 +312,10 @@ local function maybe_evict()
     if not victim then
       break
     end
-    slot[victim] = nil
+    forget(slot, victim)
     bump "evictions"
   end
+  compact()
 end
 
 -- ───────────────────────────────────────────────────────────────────────────
@@ -339,6 +392,10 @@ function M.set(key, value, opts)
     )
     return
   end
+  if value == nil then
+    M.delete(key)
+    return
+  end
   -- Avoid unnecessary writes: if the key is present, do not overwrite it
   -- unless the caller explicitly passes `opts = { force = true }`.
   -- This matches `compute()` semantics (compute only on miss) and avoids
@@ -346,14 +403,13 @@ function M.set(key, value, opts)
   local _, hit = raw_get(key)
   local force = opts and opts.force
   local per_entry_ttl = opts and opts.ttl ~= nil
-  -- Allow deletion via `set(key, nil)` and allow TTL-updates via per-entry
-  -- TTLs even when the key already exists. Otherwise do not overwrite
-  -- existing entries unless `force` is true.
-  if hit and not force and not per_entry_ttl and value ~= nil then
+  -- Allow TTL-updates via per-entry TTLs even when the key already exists.
+  -- Otherwise do not overwrite existing entries unless `force` is true.
+  if hit and not force and not per_entry_ttl then
     return
   end
 
-  maybe_evict()
+  maybe_evict(key)
   raw_set(key, value, opts)
 end
 
@@ -370,14 +426,17 @@ end
 ---
 ---@param key string  Cache key.
 function M.delete(key)
-  SLOT()[key] = nil
+  forget(SLOT(), key)
+  compact()
 end
 
 ---Clear cache entries.
 ---
 ---Without arguments, clears the entire cache. With a selector table:
 --- - `{ prefix = "foo" }`: delete all keys starting with `"foo"`.
---- - `{ older_than = N }`: delete entries older than N seconds in TTL mode.
+--- - `{ older_than = N }`: delete entries older than N seconds in TTL mode
+---   (nothing when TTL is disabled).
+--- - Both: delete only the keys starting with `prefix` that are older than N.
 ---
 ---@param selector table|nil
 function M.clear(selector)
@@ -388,30 +447,29 @@ function M.clear(selector)
     return
   end
 
-  if selector.prefix then
-    local prefix = selector.prefix
-    local plen = #prefix
-    for k in pairs(slot) do
-      if k:sub(1, plen) == prefix then
-        slot[k] = nil
-      end
-    end
+  local prefix = selector.prefix
+  local plen = prefix and #prefix
+  local older_than = selector.older_than
+  if not (prefix or older_than) or (older_than and not ttl_enabled()) then
+    return
   end
-
-  if selector.older_than and ttl_enabled() then
-    local cutoff = _cfg.clock() - selector.older_than
-    for k in pairs(slot) do
-      local v = slot[k]
-      if is_tbl(v) and v.expires_at then
+  local cutoff = older_than and _cfg.clock() - older_than
+  for k in pairs(slot) do
+    local v = slot[k]
+    if v ~= nil and (not prefix or k:sub(1, plen) == prefix) then
+      if not older_than then
+        forget(slot, k)
+      elseif expires_at(v) then
         -- Entries from before `created_at` was stored: estimate from the default TTL.
         local created = v.created_at or (v.expires_at - (effective_ttl() or 0))
         if created < cutoff then
-          slot[k] = nil
+          forget(slot, k)
           bump "evictions"
         end
       end
     end
   end
+  compact()
 end
 
 ---Mark a key as expired immediately.
@@ -437,20 +495,20 @@ function M.is_fresh(key)
   return hit
 end
 
----Reset the TTL on an existing key (bump its expiry to now + default TTL).
+---Reset the TTL on an existing key: its expiry becomes now + its own TTL
+---(entries stored before TTLs were recorded use the default TTL).
 ---
----No-op when TTL is disabled or the key does not exist.
+---No-op for missing keys and entries stored without a TTL.
 ---
 ---@param key string  Cache key.
 function M.touch(key)
-  if not ttl_enabled() then
-    return
-  end
   local entry = SLOT()[key]
-  if is_tbl(entry) and entry.expires_at ~= nil then
-    local ttl = _cfg.ttl and _cfg.ttl.default
+  if is_wrapper(entry) then
+    local ttl = entry.ttl or (_cfg.ttl and _cfg.ttl.default)
     if ttl then
-      entry.expires_at = _cfg.clock() + ttl
+      local now = _cfg.clock()
+      entry.expires_at = now + ttl
+      entry.created_at = now
     end
   end
 end
@@ -458,7 +516,8 @@ end
 ---Execute a function and cache its result using an argument-derived key.
 ---
 ---Generates a deterministic key from `name` plus the serialised arguments,
----checks the cache first, and only calls `fn(...)` on a miss.
+---checks the cache first, and only calls `fn(...)` on a miss. A nil result
+---is not cached. Errors from `fn` propagate unchanged.
 ---
 ---@param name string              Namespace / context identifier.
 ---@param fn   fun(...: any): any  Function to execute on cache miss.
@@ -472,12 +531,11 @@ function M.compute(name, fn, ...)
     return value
   end
   bump "misses"
-  local ok, res = pcall(fn, ...)
-  if not ok then
-    error(res)
+  local res = fn(...)
+  if res ~= nil then
+    maybe_evict(key)
+    raw_set(key, res)
   end
-  maybe_evict()
-  raw_set(key, res)
   return res
 end
 
@@ -509,6 +567,7 @@ function M.plain(v)
   end
   return out
 end
+plain = M.plain
 
 ---Read-through cache with an exact key.
 ---
@@ -541,7 +600,7 @@ function M.fetch(key, fn, opts)
   bump "misses"
   local res = fn()
   if res ~= nil and type(res) ~= "function" then
-    maybe_evict()
+    maybe_evict(key)
     raw_set(key, res, ttl and { ttl = ttl } or nil)
   end
   return as_plain and M.plain(res) or res
@@ -550,7 +609,7 @@ end
 ---`compute` with per-call options.
 ---
 ---Same argument-derived key as `compute(name, fn, ...)`, but accepts the
----options of `fetch` (`ttl`, `plain`). Unlike `compute`, nil results are not
+---options of `fetch` (`ttl`, `plain`). Like `compute`, nil results are not
 ---cached, so a failed lookup is retried on the next call.
 ---
 ---@param name string
@@ -655,7 +714,10 @@ function M.namespace(name)
   end
 
   function ns.clear(selector)
-    M.clear { prefix = prefix .. (selector and selector.prefix or "") }
+    M.clear {
+      prefix = prefix .. (selector and selector.prefix or ""),
+      older_than = selector and selector.older_than,
+    }
   end
 
   function ns.keys(selector)

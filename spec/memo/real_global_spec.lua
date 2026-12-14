@@ -67,6 +67,31 @@ check("max_entries evicts", function()
   cache.configure { max_entries = false }
   return #cache.keys() == 2
 end)
+check("bare lists can be read back", function()
+  cache.set("bare", { "a", "b" }, { force = true })
+  return cache.get("bare")[2] == "b" and cache.has "bare"
+end)
+check("deleted keys do not pile up as nulls", function()
+  cache.clear()
+  for i = 1, 100 do
+    cache.set("t" .. i, i)
+    cache.delete("t" .. i)
+  end
+  local raw = 0
+  for _ in pairs(wt.GLOBAL.__memo_cache) do
+    raw = raw + 1
+  end
+  return raw < 64 and #cache.keys() == 0
+end)
+check("compaction keeps live entries", function()
+  cache.clear()
+  cache.set("live", { 1, 2 })
+  for i = 1, 40 do
+    cache.set("d" .. i, i)
+    cache.delete("d" .. i)
+  end
+  return cache.get("live")[2] == 2
+end)
 local state = require "memo.state"
 local path = os.getenv "MEMO_OUT" .. ".json"
 os.remove(path)
@@ -95,6 +120,33 @@ end)
 check("state clear empties data", function()
   s:clear()
   return next(s:restore()) == nil
+end)
+check("state merges a value read back from a store", function()
+  s:set("pa", { x = 1, y = 2 })
+  s:set("pb", { x = 0, z = 9 })
+  s:set("pb", s:get "pa")
+  return s:get("pb").z == 9 and s:get("pb").y == 2
+end)
+check("state refuses NaN and keeps saving", function()
+  s:set("nan", 0 / 0)
+  s:set("after", "ok")
+  local f = assert(io.open(path))
+  local c = f:read "*a"
+  f:close()
+  return s:get "nan" == nil and c:find('"after":"ok"', 1, true) ~= nil
+end)
+check("state moves a corrupt file aside", function()
+  local f = assert(io.open(path, "w"))
+  f:write '{"a":1,'
+  f:close()
+  s:load()
+  local g = io.open(path .. ".corrupt")
+  local c = g and g:read "*a"
+  if g then
+    g:close()
+  end
+  os.remove(path .. ".corrupt")
+  return c == '{"a":1,'
 end)
 os.remove(path)
 local f = assert(io.open(os.getenv "MEMO_OUT", "w"))

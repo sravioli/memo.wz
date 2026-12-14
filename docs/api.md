@@ -103,7 +103,9 @@ Clear cache entries.
 Without arguments, clears the entire cache. With a selector table:
 
 - `{ prefix = "foo" }`: delete all keys starting with `"foo"`.
-- `{ older_than = N }`: delete entries older than N seconds in TTL mode.
+- `{ older_than = N }`: delete entries older than N seconds in TTL mode
+  (nothing when TTL is disabled).
+- Both: delete only the keys starting with `prefix` that are older than N.
 
 **Parameters:**
 
@@ -147,9 +149,10 @@ _Returns:_
 memo.cache.touch(key: string)
 ```
 
-Reset the TTL on an existing key (bump its expiry to now + default TTL).
+Reset the TTL on an existing key: its expiry becomes now + its own TTL
+(entries stored before TTLs were recorded use the default TTL).
 
-No-op when TTL is disabled or the key does not exist.
+No-op for missing keys and entries stored without a TTL.
 
 **Parameters:**
 
@@ -164,7 +167,8 @@ memo.cache.compute(name: string, fn: fun(...any):any, ...: any) -> Cached: any
 Execute a function and cache its result using an argument-derived key.
 
 Generates a deterministic key from `name` plus the serialised arguments,
-checks the cache first, and only calls `fn(...)` on a miss.
+checks the cache first, and only calls `fn(...)` on a miss. A nil result
+is not cached. Errors from `fn` propagate unchanged.
 
 **Parameters:**
 
@@ -234,7 +238,7 @@ memo.cache.compute_with(name: string, opts?: { ttl: number, plain: boolean }, fn
 `compute` with per-call options.
 
 Same argument-derived key as `compute(name, fn, ...)`, but accepts the
-options of `fetch` (`ttl`, `plain`). Unlike `compute`, nil results are not
+options of `fetch` (`ttl`, `plain`). Like `compute`, nil results are not
 cached, so a failed lookup is retried on the next call.
 
 **Parameters:**

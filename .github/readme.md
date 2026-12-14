@@ -201,8 +201,9 @@ Underscore-prefixed helpers are internal.
 `compute` caches only one return value. Use `fetch`/`compute_with` for per-call
 TTLs and to avoid caching unsupported results. GLOBAL-backed tables are not
 ordinary mutable tables. Use `plain` before editing a returned structure.
-`clear`'s `older_than` selector estimates age from the global default TTL.
-It is unsuitable for precise age filtering of mixed per-entry lifetimes.
+`clear`'s `older_than` selector uses each entry's creation time and does
+nothing while TTL is disabled. With `prefix` too, it deletes only old keys
+under that prefix. `touch` restarts an entry's own TTL.
 
 ### Namespace wrappers
 
