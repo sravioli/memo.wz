@@ -589,7 +589,8 @@ Keys must be strings because JSON object keys are strings. Functions cannot be p
 
 Table values are deep-merged into an existing table by default, so keys
 missing from `value` survive. Pass `{ replace = true }` to overwrite the
-stored value wholesale (e.g. when shrinking a list).
+stored value wholesale (e.g. when shrinking a list). A value JSON cannot
+hold (NaN, infinity) is refused with an error log, and nothing changes.
 
 **Parameters:**
 
@@ -642,7 +643,11 @@ memo.state.Store:load()
 Load state from the JSON file on disk.
 
 This always reads from disk (bypasses the load guard) and marks the store
-as loaded so subsequent `ensure_loaded` calls are no-ops.
+as loaded so subsequent `ensure_loaded` calls are no-ops. Call it again to
+pick up writes from other WezTerm processes: a missing or empty file loads
+as an empty store. A file that is not valid JSON is renamed to
+`<path>.corrupt` (so the next save and its backup do not overwrite it) and
+the data in memory is kept.
 
 ### memo.state.Store:save
 
@@ -651,6 +656,9 @@ memo.state.Store:save()
 ```
 
 Flush current state to disk as JSON, synchronously.
+
+Loads the file first when the store was never loaded, so saving an
+untouched store cannot replace the file with an empty one.
 
 ### memo.state.Store:restore
 

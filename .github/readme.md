@@ -158,6 +158,14 @@ but cache configuration is Lua-local and must be reapplied. Only store files
 survive a full restart. `store:load()` explicitly rereads disk. Editing its
 file does not automatically refresh an already loaded store.
 
+Each process reads the file once and every save rewrites the whole file from
+that copy. If another WezTerm process (a second GUI instance, the mux server)
+may write the same file, call `store:load()` right before each
+read-modify-write; otherwise this process's next save reverts the other
+process's changes. A file that is not valid JSON is renamed to `.corrupt` on
+load instead of being overwritten. `set` refuses values JSON cannot hold
+(NaN, infinity) and logs an error.
+
 Memo logs file-write failures, but `store:save()` returns no success flag.
 JSON encoding can raise. Without serde, store load and save do nothing.
 Every write goes to its own uniquely named temporary file, renamed over the

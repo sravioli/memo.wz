@@ -142,7 +142,8 @@ end
 ---
 ---Table values are deep-merged into an existing table by default, so keys
 ---missing from `value` survive. Pass `{ replace = true }` to overwrite the
----stored value wholesale (e.g. when shrinking a list).
+---stored value wholesale (e.g. when shrinking a list). A value JSON cannot
+---hold (NaN, infinity) is refused with an error log, and nothing changes.
 ---
 ---@param key   string
 ---@param value any
@@ -159,14 +160,25 @@ function Store:set(key, value, opts)
     )
     return
   end
+  -- A value read back from a store is a GLOBAL proxy: copy it so it merges
+  -- like the table it stands for.
+  if type(value) == "userdata" then
+    value = plain(value)
+  end
+  if _has_serde and not pcall(wt.serde.json_encode, value) then
+    wt.log_error(("[memo.state] %s cannot be stored as JSON; not stored"):format(key))
+    return
+  end
   ensure_loaded(self)
   if type(value) == "table" then
     -- Merge in plain Lua, then assign once: GLOBAL objects reject integer
     -- keys, so writing a list through a GLOBAL proxy raises.
-    local current = plain(self._store.data[key])
     local merged = {}
-    if not (opts and opts.replace) and type(current) == "table" then
-      merged = current
+    if not (opts and opts.replace) then
+      local current = plain(self._store.data[key])
+      if type(current) == "table" then
+        merged = current
+      end
     end
     sync_to_global(merged, value)
     value = merged
@@ -204,7 +216,11 @@ end
 ---Load state from the JSON file on disk.
 ---
 ---This always reads from disk (bypasses the load guard) and marks the store
----as loaded so subsequent `ensure_loaded` calls are no-ops.
+---as loaded so subsequent `ensure_loaded` calls are no-ops. Call it again to
+---pick up writes from other WezTerm processes: a missing or empty file loads
+---as an empty store. A file that is not valid JSON is renamed to
+---`<path>.corrupt` (so the next save and its backup do not overwrite it) and
+---the data in memory is kept.
 function Store:load()
   self._store.loaded = true
 
@@ -216,7 +232,9 @@ function Store:load()
   if not fh then
     if open_err and not open_err:find "No such file" then
       wt.log_warn(("[memo.state] unable to read %s: %s"):format(self._path, open_err))
+      return
     end
+    self._store.data = {}
     return
   end
 
@@ -224,12 +242,22 @@ function Store:load()
   fh:close()
 
   if not content or content == "" then
+    self._store.data = {}
     return
   end
 
   local ok, decoded = pcall(wt.serde.json_decode, content)
   if not ok then
-    wt.log_warn(("[memo.state] invalid JSON in %s: %s"):format(self._path, decoded))
+    local aside = self._path .. ".corrupt"
+    os.remove(aside)
+    local moved = os.rename(self._path, aside)
+    wt.log_warn(
+      ("[memo.state] invalid JSON in %s%s: %s"):format(
+        self._path,
+        moved and (", kept as " .. aside) or "",
+        decoded
+      )
+    )
     return
   end
 
@@ -240,10 +268,14 @@ function Store:load()
 end
 
 ---Flush current state to disk as JSON, synchronously.
+---
+---Loads the file first when the store was never loaded, so saving an
+---untouched store cannot replace the file with an empty one.
 function Store:save()
   if not _has_serde then
     return
   end
+  ensure_loaded(self)
 
   local encoded = wt.serde.json_encode(self._store.data)
   local path = self._path
