@@ -24,8 +24,8 @@ or newer** and Git. Persistent stores also need a
 **[nightly with serde support (2024-02-08) or newer](https://github.com/wezterm/wezterm/commit/8596422abf6257ecfb57b32396c56318c8231886)**
 and a writable destination with an existing parent directory.
 Atomic writes load [warp.wz](https://github.com/sravioli/warp.wz) the first
-time a store saves; `wezterm.plugin.require` fetches it for you. No other
-plugins or special fonts are required.
+time a store saves. `wezterm.plugin.require` fetches it for you. You need no
+other plugins or special fonts.
 
 ### Install and run
 
@@ -44,7 +44,7 @@ return config
 ```
 
 Reload to apply the cached theme. The first value remains in the cache across
-config reloads until deleted or WezTerm exits. In an existing config, add the
+config reloads until you delete it or WezTerm exits. In an existing config, add the
 import and cache calls before its final return. Reuse its config builder.
 
 ## Usage
@@ -149,8 +149,8 @@ clear a field in a Lua options table. Per-call `ttl` overrides the default.
 Avoid global cache changes that would clear or resize another plugin's data.
 
 `cache.set` normally keeps an existing fresh value. Pass `{ force = true }`
-or an explicit TTL to overwrite it. `set(key, nil)` deletes it. Functions
-cannot be stored with `set`, which logs an error for them. Cache callbacks
+or an explicit TTL to overwrite it. `set(key, nil)` deletes it. `set` cannot
+store functions and logs an error for them. Cache callbacks
 should return serializable values compatible with `wezterm.GLOBAL`.
 
 Cache entries and store mirrors survive config reloads in `wezterm.GLOBAL`,
@@ -159,12 +159,12 @@ survive a full restart. `store:load()` explicitly rereads disk. Editing its
 file does not automatically refresh an already loaded store.
 
 Each process reads the file once and every save rewrites the whole file from
-that copy. If another WezTerm process (a second GUI instance, the mux server)
-may write the same file, call `store:load()` right before each
-read-modify-write; otherwise this process's next save reverts the other
-process's changes. A file that is not valid JSON is renamed to `.corrupt` on
-load instead of being overwritten. `set` refuses values JSON cannot hold
-(NaN, infinity) and logs an error.
+that copy. Another WezTerm process (a second GUI instance, the mux server)
+may write the same file. In that case, call `store:load()` right before you
+read, change, and save a value. If you do not, this process's next save
+reverts the other process's changes. On load, the store renames a file that
+is not valid JSON to `.corrupt` and does not overwrite it. `set` refuses
+values JSON cannot hold (NaN, infinity) and logs an error.
 
 Memo logs file-write failures, but `store:save()` returns no success flag.
 JSON encoding can raise. Without serde, store load and save do nothing.
@@ -175,9 +175,9 @@ wins. The store does not provide transactions or merge concurrent changes.
 `write_atomic` checks write and close results before replacing the primary.
 With `backup`, it first copies the current primary to `.bak` the same way and
 leaves the primary untouched if that fails. On POSIX the primary is never
-missing. On Windows, where rename cannot replace a file, the destination is
-moved aside to a `.old` file and put back if the final rename fails. If that
-also fails, the log names the file to recover. Creating a missing primary keeps
+missing. On Windows, where rename cannot replace a file, `write_atomic` moves
+the destination to a `.old` file. If the final rename fails, it restores the
+destination from that file. If that also fails, the log names the file to recover. Creating a missing primary keeps
 an orphan backup. There is no `fsync` guarantee.
 
 ## API reference
@@ -213,7 +213,7 @@ All wrapper calls use `.`, not `:`. They share global limits and settings.
 
 Generated keys are deterministic for ordinary data, not cryptographic hashes.
 Functions and userdata serialize by their address-like string, not a portable
-identity. Each store path gets its own GLOBAL slot. Choose unambiguous
+identity. Each store path has its own GLOBAL slot. Choose unambiguous
 namespace names: `a` with key `b:c` and `a:b` with key `c` share a key.
 
 ## Troubleshooting
