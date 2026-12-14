@@ -212,10 +212,9 @@ All wrapper calls use `.`, not `:`. They share global limits and settings.
 ### Keys and persistent stores
 
 Generated keys are deterministic for ordinary data, not cryptographic hashes.
-Raw strings containing `|` can collide across argument boundaries. Functions
-and userdata serialize by their address-like string, not a portable identity.
-Stores derive GLOBAL slots by replacing path punctuation with `_`, so distinct
-paths can also collide. Choose unambiguous paths and namespace names.
+Functions and userdata serialize by their address-like string, not a portable
+identity. Each store path gets its own GLOBAL slot. Choose unambiguous
+namespace names: `a` with key `b:c` and `a:b` with key `c` share a key.
 
 ## Troubleshooting
 

@@ -21,8 +21,9 @@ local serialize
 
 ---Serialize any Lua value into a deterministic string representation.
 ---
----Tables are serialized recursively with sorted keys.  Cyclic references
----produce the sentinel `"<cycle>"` instead of looping.
+---Tables are serialized recursively with sorted keys.  A reference back to
+---an enclosing table produces the sentinel `"<cycle>"` instead of looping;
+---a subtable reached twice by different fields is serialized both times.
 ---
 ---@param v    any
 ---@param seen table<table, boolean>|nil  Cycle-detection set (internal).
@@ -63,6 +64,8 @@ function M.serialize(v, seen)
       local k = keys[i]
       parts[#parts + 1] = serialize(k, seen) .. "=" .. serialize(v[k], seen)
     end
+    -- Only ancestors mark a cycle: a subtable shared by two fields is data.
+    seen[v] = nil
     return "{" .. tconcat(parts, ",") .. "}"
   end
 

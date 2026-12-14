@@ -316,8 +316,9 @@ memo.key.serialize(v: any, seen?: table<table, boolean>) -> string
 
 Serialize any Lua value into a deterministic string representation.
 
-Tables are serialized recursively with sorted keys. Cyclic references
-produce the sentinel `"<cycle>"` instead of looping.
+Tables are serialized recursively with sorted keys. A reference back to
+an enclosing table produces the sentinel `"<cycle>"` instead of looping;
+a subtable reached twice by different fields is serialized both times.
 
 **Parameters:**
 

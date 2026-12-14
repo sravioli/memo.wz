@@ -227,4 +227,16 @@ describe("memo.key", function()
       assert.are.equal("ns|N|N|N", k)
     end)
   end)
+
+  describe("shared subtables", function()
+    it("serializes a subtable shared by two fields, not as a cycle", function()
+      local t = { 1 }
+      local shared = { x = t, y = t }
+      local cyclic = { x = { 1 } }
+      cyclic.y = cyclic
+      assert.are_not.equal(key.serialize(cyclic), key.serialize(shared))
+      assert.are.equal(key.serialize { x = { 1 }, y = { 1 } }, key.serialize(shared))
+      assert.truthy(key.serialize(cyclic):find("<cycle>", 1, true))
+    end)
+  end)
 end)
