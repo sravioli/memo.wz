@@ -2,6 +2,16 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [1.0.0](https://github.com/sravioli/memo.wz/compare/2de08b98894f6c3830283f02afef410ccd4c1955..1.0.0) - 2026-12-14
+#### Bug Fixes
+- (**cache**) delete on nil, evict only for new keys, honour older_than - ([452a621](https://github.com/sravioli/memo.wz/commit/452a6218b51c184a711e31cd6162b1e66d48d3c6)) - sravioli
+- (**key**) serialize a subtable shared by two fields - ([fd10e0e](https://github.com/sravioli/memo.wz/commit/fd10e0e285b4f4e789243726847e6baba3c56f3c)) - sravioli
+- (**state**) keep the saved file safe from early saves, bad JSON and NaN - ([2de08b9](https://github.com/sravioli/memo.wz/commit/2de08b98894f6c3830283f02afef410ccd4c1955)) - sravioli
+#### Continuous Integration
+- pin release actions to commit SHAs - ([fe4271e](https://github.com/sravioli/memo.wz/commit/fe4271e464c9b9c78c105d171198e2cfbb5545d8)) - sravioli
+
+- - -
+
 ## [0.2.1](https://github.com/sravioli/memo.wz/compare/fdeb4057f328daae97b9a9a729c9faf9ec52bbc1..0.2.1) - 2026-11-30
 #### Bug Fixes
 - (**key**) quote every argument in cache keys - ([63b46ac](https://github.com/sravioli/memo.wz/commit/63b46acf2548bac1eca05a7eb5389a4871986866)) - sravioli
