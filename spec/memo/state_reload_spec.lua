@@ -42,7 +42,7 @@ local function stub_io()
       if mode:find "r" then
         local content = ctrl.files[path]
         if not content then
-          return nil, path .. ": No such file or directory"
+          return nil, path .. ": No such file or directory", 2
         end
         local pos = 1
         return {

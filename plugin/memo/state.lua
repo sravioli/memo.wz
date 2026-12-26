@@ -98,7 +98,7 @@ local write_atomic = M.write_atomic
 
 ---@class memo.state.Store
 ---@field _path      string   Absolute path to the JSON file.
----@field _store     table    Reference into `wt.GLOBAL` slot (`{ loaded, data }`).
+---@field _store     table    Reference into `wt.GLOBAL` slot (`{ loaded, data, unreadable }`).
 ---@field _auto_load boolean  Load from disk on first access.
 ---@field _auto_save boolean  Flush to disk on every mutation.
 local Store = {}
@@ -220,28 +220,32 @@ end
 ---pick up writes from other WezTerm processes: a missing or empty file loads
 ---as an empty store. A file that is not valid JSON is renamed to
 ---`<path>.corrupt` (so the next save and its backup do not overwrite it) and
----the data in memory is kept.
+---the data in memory is kept. A file that exists but cannot be read keeps the
+---data in memory too, and `save` leaves that file alone until a read works.
 function Store:load()
   self._store.loaded = true
+  self._store.unreadable = false
 
   if not _has_serde then
     return
   end
 
-  local fh, open_err = io.open(self._path, "r")
-  if not fh then
-    if open_err and not open_err:find "No such file" then
-      wt.log_warn(("[memo.state] unable to read %s: %s"):format(self._path, open_err))
-      return
-    end
-    self._store.data = {}
-    return
+  local fh, err, code = io.open(self._path, "r")
+  local content
+  if fh then
+    content, err = fh:read "*a"
+    fh:close()
+  elseif code == 2 then -- ENOENT; the message depends on the locale
+    content = ""
   end
 
-  local content = fh:read "*a"
-  fh:close()
-
-  if not content or content == "" then
+  if not content then
+    wt.log_warn(("[memo.state] unable to read %s: %s"):format(self._path, tostring(err)))
+    -- Not loaded: the next access tries again.
+    self._store.loaded, self._store.unreadable = false, true
+    return
+  end
+  if content == "" then
     self._store.data = {}
     return
   end
@@ -276,6 +280,9 @@ function Store:save()
     return
   end
   ensure_loaded(self)
+  if self._store.unreadable then
+    return -- `load` warned; writing now would replace data nobody has read
+  end
 
   local encoded = wt.serde.json_encode(self._store.data)
   local path = self._path

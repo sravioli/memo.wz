@@ -40,7 +40,7 @@ local function stub_io()
       if mode:find "r" then
         local content = ctrl.files[path]
         if not content then
-          return nil, path .. ": No such file or directory"
+          return nil, path .. ": No such file or directory", 2
         end
         local pos = 1
         return {
@@ -712,6 +712,49 @@ describe("memo.state", function()
         end
       end
       assert.is_true(found_warn)
+      io.open = real
+      io_ctrl.install()
+    end)
+
+    it("does not save over a file it could not read", function()
+      io_ctrl.install()
+      local path
+      local real, failure = io.open, nil
+      ---@diagnostic disable-next-line: duplicate-set-field
+      io.open = function(p, mode)
+        if failure and p == path and (mode == nil or mode:find "r") then
+          return failure()
+        end
+        return real(p, mode)
+      end
+
+      local failures = {
+        open = function()
+          return nil, path .. ": Permission denied", 13
+        end,
+        read = function()
+          return {
+            read = function()
+              return nil, "Input/output error", 5
+            end,
+            close = function() end,
+          }
+        end,
+      }
+      for name, fail in pairs(failures) do
+        path = "/tmp/unreadable_" .. name .. ".json"
+        io_ctrl.files[path] = '{"old":1}'
+        failure = fail
+        local store = state.new { path = path, auto_save = true }
+        store:set("new", 2)
+        assert.are.equal('{"old":1}', io_ctrl.files[path], name)
+
+        failure = nil
+        store:load()
+        store:set("new", 2)
+        assert.are.equal(1, store:get "old")
+        assert.is_truthy(io_ctrl.files[path]:find "new", name)
+      end
       io.open = real
       io_ctrl.install()
     end)

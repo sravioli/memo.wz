@@ -652,7 +652,8 @@ as loaded so subsequent `ensure_loaded` calls are no-ops. Call it again to
 pick up writes from other WezTerm processes: a missing or empty file loads
 as an empty store. A file that is not valid JSON is renamed to
 `<path>.corrupt` (so the next save and its backup do not overwrite it) and
-the data in memory is kept.
+the data in memory is kept. A file that exists but cannot be read keeps the
+data in memory too, and `save` leaves that file alone until a read works.
 
 ### memo.state.Store:save
 
