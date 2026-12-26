@@ -6,7 +6,7 @@
 ---the parts are joined with `|`.  This avoids the overhead of hashing while
 ---still producing compact, collision-free keys.
 
-local tconcat, tinsert, tsort = table.concat, table.insert, table.sort
+local tconcat, tsort = table.concat, table.sort
 local sformat = string.format
 
 ---Deterministic serialization and cache keys.
@@ -51,19 +51,13 @@ function M.serialize(v, seen)
     end
     seen[v] = true
 
-    local keys = {}
-    for k in pairs(v) do
-      tinsert(keys, k)
-    end
-    tsort(keys, function(a, b)
-      return tostring(a) < tostring(b)
-    end)
-
     local parts = {}
-    for i = 1, #keys do
-      local k = keys[i]
-      parts[#parts + 1] = serialize(k, seen) .. "=" .. serialize(v[k], seen)
+    for k, val in pairs(v) do
+      parts[#parts + 1] = serialize(k, seen) .. "=" .. serialize(val, seen)
     end
+    -- Sort the serialized pairs, not the keys: `1` and `"1"` look the same to
+    -- `tostring` and would keep the random order of `pairs`.
+    tsort(parts)
     -- Only ancestors mark a cycle: a subtable shared by two fields is data.
     seen[v] = nil
     return "{" .. tconcat(parts, ",") .. "}"

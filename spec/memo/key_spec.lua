@@ -86,6 +86,21 @@ describe("memo.key", function()
       assert.is_truthy(s1:find "{")
     end)
 
+    it("orders a number key and its string twin the same way every time", function()
+      local a, b = {}, {}
+      a[1], a["1"] = "n", "s"
+      b["1"], b[1] = "s", "n"
+      -- `pairs` order also depends on the table's size history.
+      for i = 2, 40 do
+        b[i] = true
+      end
+      for i = 2, 40 do
+        b[i] = nil
+      end
+      assert.are.equal('{"1"="s",1="n"}', serialize(a))
+      assert.are.equal(serialize(a), serialize(b))
+    end)
+
     it("serializes deeply nested tables", function()
       local t = { a = { b = { c = { d = 1 } } } }
       local s = serialize(t)
