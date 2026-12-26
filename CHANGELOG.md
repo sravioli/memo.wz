@@ -2,6 +2,15 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [1.0.1](https://github.com/sravioli/memo.wz/compare/27b4821608afad1681e8a887afbd40e54d055aa2..1.0.1) - 2026-12-26
+#### Bug Fixes
+- (**key**) give tables with keys 1 and "1" one stable key - ([932fe73](https://github.com/sravioli/memo.wz/commit/932fe73d22cd07b6c22cce6eab7708fc438faf97)) - sravioli
+- (**state**) never save over a file that could not be read - ([7d7df8e](https://github.com/sravioli/memo.wz/commit/7d7df8e3156ac8d0bf9fcf85c4c2f0f01f8c67ac)) - sravioli
+#### Documentation
+- (**readme**) rewrite in plain language - ([27b4821](https://github.com/sravioli/memo.wz/commit/27b4821608afad1681e8a887afbd40e54d055aa2)) - sravioli
+
+- - -
+
 ## [1.0.0](https://github.com/sravioli/memo.wz/compare/2de08b98894f6c3830283f02afef410ccd4c1955..1.0.0) - 2026-12-14
 #### Bug Fixes
 - (**cache**) delete on nil, evict only for new keys, honour older_than - ([452a621](https://github.com/sravioli/memo.wz/commit/452a6218b51c184a711e31cd6162b1e66d48d3c6)) - sravioli
